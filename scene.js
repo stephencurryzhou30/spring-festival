@@ -2,7 +2,7 @@ const canvas = document.querySelector('canvas')
 const ctx = canvas.getContext('2d')
 const base = document.createElement('canvas')
 const waterfront = new Image()
-let w, h, ratio, lighthouse, waterline, frame = 0, time = 0, last = 0
+let w, h, ratio, controlsHeight, lighthouse, waterline, frame = 0, time = 0, last = 0
 let shells = [], ripples = [], serial = 0, patternIndex = 0, nextLaunch = 0
 const tau = 2 * Math.PI
 const styles = [
@@ -36,15 +36,35 @@ function makeSeaGlow(color){
 function paintWaterfront(){
   const c=base.getContext('2d')
   c.setTransform(ratio,0,0,ratio,0,0)
+  const portrait=w<h
   const dusk=c.createLinearGradient(0,0,0,h)
   dusk.addColorStop(0,'#171a45');dusk.addColorStop(.63,'#57334d');dusk.addColorStop(1,'#101b32')
   c.fillStyle=dusk;c.fillRect(0,0,w,h)
   if(!waterfront.naturalWidth)return
 
-  const scale=Math.max(w/waterfront.naturalWidth,h/waterfront.naturalHeight)
+  // Keep the entire coast visible in portrait, above the controls.
+  const scale=portrait
+    ?Math.min(w/waterfront.naturalWidth,(h-controlsHeight)/waterfront.naturalHeight)
+    :Math.max(w/waterfront.naturalWidth,h/waterfront.naturalHeight)
   const width=waterfront.naturalWidth*scale,height=waterfront.naturalHeight*scale
-  const x=(w-width)*(w<h?.41:.45),y=(h-height)*.72
+  const x=(w-width)*(portrait?.5:.45),y=portrait?h-controlsHeight-height:(h-height)*.72
+  if(portrait){
+    // Soften the extended sky colors without stretching the coastal scenery.
+    c.filter='blur(16px)'
+    c.drawImage(waterfront,0,0,waterfront.naturalWidth,1,x-32,-32,width+64,y+64)
+    c.filter='none'
+    const sky=c.createLinearGradient(0,0,0,Math.max(1,y))
+    sky.addColorStop(0,'#171a45');sky.addColorStop(1,'#171a4500')
+    c.fillStyle=sky;c.fillRect(0,0,w,y)
+    c.fillStyle='#101b32';c.fillRect(0,y+height,w,controlsHeight)
+  }
   c.drawImage(waterfront,x,y,width,height)
+  if(portrait){
+    const fadeHeight=Math.min(56,height*.2)
+    const sea=c.createLinearGradient(0,y+height-fadeHeight,0,y+height)
+    sea.addColorStop(0,'#101b3200');sea.addColorStop(1,'#101b32')
+    c.fillStyle=sea;c.fillRect(0,y+height-fadeHeight,w,fadeHeight)
+  }
   lighthouse={x:x+width*.425,y:y+height*.411}
   waterline=Math.min(h,y+height*.806)
   const rand=random(707), depth=h-waterline
@@ -61,7 +81,9 @@ function paintWaterfront(){
 }
 function resize(){
   const rect=canvas.getBoundingClientRect()
-  if(w===rect.width && h===rect.height)return
+  const nextControlsHeight=document.querySelector('.sky-controls').getBoundingClientRect().height
+  if(w===rect.width && h===rect.height && controlsHeight===nextControlsHeight)return
+  controlsHeight=nextControlsHeight
   w=rect.width;h=rect.height;ratio=Math.min(devicePixelRatio||1,1.6)
   canvas.width=base.width=Math.round(w*ratio);canvas.height=base.height=Math.round(h*ratio)
   paintWaterfront()
@@ -239,6 +261,7 @@ export function burst(x=w*(.23+Math.random()*.54),y=h*(.20+Math.random()*.23)){
 }
 document.addEventListener('visibilitychange',resume)
 new ResizeObserver(resize).observe(canvas)
+new ResizeObserver(resize).observe(document.querySelector('.sky-controls'))
 resize()
 waterfront.addEventListener('load',()=>{paintWaterfront();paint()})
 waterfront.src=new URL('./yantai-night.webp',import.meta.url)
