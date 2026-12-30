@@ -188,7 +188,7 @@ function makeStar(shell,rand,dx,dy,z,style,scale,origin){
     const t=i/hz
     // Strong initial drag, then the terminal fall and a small crosswind.
     // A sharp initial break on phones, followed by the original settling time.
-    const spreadTime=mobileRendering ? t+.36*(1-Math.exp(-9*t)) : t
+    const spreadTime=mobileRendering ? t+.26*(1-Math.exp(-8*t)) : t
     const reach=1.08*(1-1/(1+drag*spreadTime)**2)
     const projection=reach/(1-z*.105*reach)
     const sway=curve*t*reach+.0035*Math.sin(phase+t*speed)*reach
@@ -402,7 +402,7 @@ function reflect(shell){
 function addShell(x,y,style,size=1,{delay=0,seed=Math.random()*4294967296,openingAge,manualLaunch=false}={}){
   const rand=random(seed)
   const radius=Math.min(w*(w<h ? .4 : .3),waterline*.418,h*.35)*size
-  const flight=mobileRendering ? (manualLaunch ? .32 : .52+rand()*.17)
+  const flight=mobileRendering ? (manualLaunch ? .44 : .64+rand()*.18)
     : (manualLaunch ? .78 : .92+rand()*.33)
   const born=openingAge===undefined ? time+delay : time-openingAge-flight
   const shell={x,y,radius,style,flight,born,weight:.48+.6*clamp(radius/225),

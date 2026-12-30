@@ -1,4 +1,4 @@
-import {burst} from './scene.js?v=sharp-coast'
+import {burst} from './scene.js?v=softer-break'
 const $ = id => document.getElementById(id)
 const endpoint='https://spring-festival-wishes-zhou.pages.dev/wishes'
 const prefix='【新春祝福】'
