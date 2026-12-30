@@ -1,6 +1,11 @@
 const canvas = document.querySelector('canvas')
 const ctx = canvas.getContext('2d')
 const base = document.createElement('canvas')
+let trails=document.createElement('canvas')
+let oldTrails=document.createElement('canvas')
+let ink=trails.getContext('2d')
+let lastSwap=0
+let trailTime=-1
 const waterfront = new Image()
 let w, h, ratio, controlsHeight, lighthouse, waterline, seaBottom, skyline
 let frame = 0, time = 0, last = 0, nextLaunch = 0, cue = 0, manual = 0
@@ -191,7 +196,7 @@ function makeStar(shell,rand,dx,dy,z,style,scale,origin){
 }
 function populate(shell,rand){
   const {style,radius}=shell
-  const density=(.58+.42*clamp(radius/205))*(mobileRendering ? .63 : 1)
+  const density=.58+.42*clamp(radius/205)
   // Distribute stars across a sphere, including the ones coming towards
   // the viewer. Jitter the packing and the powder load of each star.
   function sphere(kind,count,spread,scatter,weight){
@@ -286,6 +291,47 @@ function drawStar(shell,star,t,step){
   glow(tip.haze,px,py,18*r,power*(hot ? .14 : .39))
 }
 
+// Keep the previous exposure and add only the newest segment of each star.
+// The two ink colours share paths, so a whole shell takes a handful of strokes.
+function exposeTrails(now,dt){
+  ink.setTransform(1,0,0,1,0,0)
+  ink.globalCompositeOperation='destination-out'
+  ink.fillStyle='rgba(0,0,0,'+(1-Math.exp(-dt*4.6))+')'
+  ink.fillRect(0,0,trails.width,trails.height)
+  ink.setTransform(ratio,0,0,ratio,0,0)
+  ink.globalCompositeOperation='lighter'
+  for(const shell of shells){
+    const t=now-shell.born-shell.flight
+    if(t<=0||t>shell.style.life*1.3+.8)continue
+    const paths=new Map()
+    for(const s of shell.stars){
+      const age=t-s.start
+      if(age<=0||age>s.life)continue
+      const end=age*hz, k=Math.floor(end), f=end-k
+      const px=s.x[k]+(s.x[k+1]-s.x[k])*f, py=s.y[k]+(s.y[k+1]-s.y[k])*f
+      const prev=Math.max(0,(age-dt)*hz), j=Math.floor(prev), u=prev-j
+      const fade=clamp((s.life-age)*4)
+      if(fade<.1 || (s.blink&&age>.5&&Math.cos(s.phase+age*s.speed)<-.3))continue
+      let path=paths.get(s.tip)
+      if(!path){path=new Path2D();paths.set(s.tip,path)}
+      path.moveTo(s.x[j]+(s.x[j+1]-s.x[j])*u,s.y[j]+(s.y[j+1]-s.y[j])*u)
+      path.lineTo(px,py)
+      if(now===time){
+        const pulse=.74+.26*Math.sin(age*s.speed+s.phase)
+        glow(s.tip.star,px,py,s.size*(s.hot?6:8),fade*pulse)
+        if(s.hot&&age>.25&&Math.sin(age*12+s.phase)>.3){
+          const n=Math.max(0,k-3-Math.floor(s.phase))
+          glow(gold.star,s.x[n]+Math.sin(s.phase)*1.4,s.y[n]+2,s.size*3.6,fade*pulse)
+        }
+      }
+    }
+    for(const [tip,path] of paths){
+      ink.strokeStyle=tip.color;ink.lineWidth=1.9*shell.weight;ink.globalAlpha=.32;ink.stroke(path)
+      ink.strokeStyle=tip.white;ink.lineWidth=.76*shell.weight;ink.globalAlpha=.86;ink.stroke(path)
+    }
+    ink.globalAlpha=1
+  }
+}
 function drawLaunch(shell,age){
   const {x,y,launchX,launchY,flight,weight,sparks}=shell
   const u=age/flight
@@ -330,7 +376,7 @@ function drawShell(shell,step){
     glow(smoke,px,py,size,.15*scatter+.052*clamp(1-t/4.3),size*.8)
     glow(tip.haze,px,py,size*1.3,.12*scatter)
   }
-  for(const star of shell.stars)drawStar(shell,star,t,step)
+  if(!mobileRendering)for(const star of shell.stars)drawStar(shell,star,t,step)
 }
 
 function reflect(shell){
@@ -371,6 +417,10 @@ function resize(){
   // Keep fine sparks sharp on phones without scaling a desktop canvas to 4K twice.
   ratio=Math.min(devicePixelRatio||1,mobileRendering ? 1.35 : 2,Math.max(1,Math.sqrt(2600000/(w*h))))
   canvas.width=base.width=Math.round(w*ratio);canvas.height=base.height=Math.round(h*ratio)
+  trails.width=mobileRendering?canvas.width:1;trails.height=mobileRendering?canvas.height:1
+  oldTrails.width=trails.width;oldTrails.height=trails.height
+  lastSwap=time
+  trailTime=-1
   paintWaterfront()
   shells=[]
   if(w<h){
@@ -442,6 +492,27 @@ function paint(){
   const active=shells.filter(s=>time>s.born+s.flight&&time<s.born+s.flight+s.style.life).length
   const sparkStep=mobileRendering ? (active>2 ? 5 : 3) : (active>3 ? 2 : 1)
   for(const shell of shells)drawShell(shell,sparkStep)
+  if(mobileRendering){
+    // Discard faint pixels that stop decaying at 8-bit alpha precision.
+    if(time-lastSwap>=1.35){
+      const spare=oldTrails
+      oldTrails=trails;trails=spare
+      ink=trails.getContext('2d')
+      ink.setTransform(1,0,0,1,0,0)
+      ink.clearRect(0,0,trails.width,trails.height)
+      lastSwap=time
+    }
+    if(trailTime<0){
+      for(let i=8;i>0;i--)exposeTrails(time-i*.055,.055)
+      trailTime=time-.055
+    }
+    exposeTrails(time,Math.max(0,time-trailTime))
+    trailTime=time
+    ctx.globalAlpha=Math.exp(-4.6*(time-lastSwap))
+    if(ctx.globalAlpha>.01)ctx.drawImage(oldTrails,0,0,w,h)
+    ctx.globalAlpha=1
+    ctx.drawImage(trails,0,0,w,h)
+  }
   ctx.restore()
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
 }
@@ -464,7 +535,6 @@ export function burst(x=w*(.23+Math.random()*.54),y=waterline*(.31+Math.random()
   if(!ctx.isPointInPath(skyline,x*ratio,y*ratio))y=waterline*(w<h ? .59 : .37)
   addShell(x,y,sequence[manual++%sequence.length],1,{manualLaunch:true})
   nextLaunch=Math.max(time+1,nextLaunch)
-  paint()
 }
 document.addEventListener('visibilitychange',resume)
 new ResizeObserver(resize).observe(canvas)

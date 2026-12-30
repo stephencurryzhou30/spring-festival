@@ -1,4 +1,4 @@
-import {burst} from './scene.js?v=mobile-sparks'
+import {burst} from './scene.js?v=ember-trails'
 const $ = id => document.getElementById(id)
 const endpoint='https://spring-festival-wishes-zhou.pages.dev/wishes'
 const prefix='【新春祝福】'
