@@ -56,7 +56,7 @@ async function load(){
     ])
   }finally{busy=false}
 }
-$('burst').onclick=()=>burst()
+setTimeout(()=>$('welcome').remove(),3200)
 $('sky').onclick=e=>{if(e.target!==$('sky'))return;const box=e.currentTarget.getBoundingClientRect();burst(e.clientX-box.left,e.clientY-box.top)}
 $('write').onclick=()=>{$('composer').showModal();$('wish').focus()}
 let sending=false, deliveryTimer, requestId=crypto.randomUUID()
