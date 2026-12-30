@@ -1,6 +1,8 @@
 const canvas = document.querySelector('canvas')
 const ctx = canvas.getContext('2d')
 const base = document.createElement('canvas')
+base.setAttribute('aria-hidden','true')
+canvas.before(base)
 let trails=document.createElement('canvas')
 let oldTrails=document.createElement('canvas')
 let ink=trails.getContext('2d')
@@ -32,7 +34,8 @@ function makeSeaGlow(color){
 }
 function paintWaterfront(){
   const c=base.getContext('2d')
-  c.setTransform(ratio,0,0,ratio,0,0)
+  c.setTransform(base.width/w,0,0,base.height/h,0,0)
+  c.imageSmoothingQuality='high'
   const portrait=w<h
   const dusk=c.createLinearGradient(0,0,0,h)
   dusk.addColorStop(0,'#0a1030');dusk.addColorStop(.63,'#57334d');dusk.addColorStop(1,'#101b32')
@@ -184,7 +187,9 @@ function makeStar(shell,rand,dx,dy,z,style,scale,origin){
   for(let i=0;i<count;i++){
     const t=i/hz
     // Strong initial drag, then the terminal fall and a small crosswind.
-    const reach=1.08*(1-1/(1+drag*t)**2)
+    // A sharp initial break on phones, followed by the original settling time.
+    const spreadTime=mobileRendering ? t+.36*(1-Math.exp(-9*t)) : t
+    const reach=1.08*(1-1/(1+drag*spreadTime)**2)
     const projection=reach/(1-z*.105*reach)
     const sway=curve*t*reach+.0035*Math.sin(phase+t*speed)*reach
     x[i]=(origin?.x??shell.x)+radius*(dx*projection+wind*t*reach-dy*sway)
@@ -397,7 +402,8 @@ function reflect(shell){
 function addShell(x,y,style,size=1,{delay=0,seed=Math.random()*4294967296,openingAge,manualLaunch=false}={}){
   const rand=random(seed)
   const radius=Math.min(w*(w<h ? .4 : .3),waterline*.418,h*.35)*size
-  const flight=manualLaunch ? .78 : .92+rand()*.33
+  const flight=mobileRendering ? (manualLaunch ? .32 : .52+rand()*.17)
+    : (manualLaunch ? .78 : .92+rand()*.33)
   const born=openingAge===undefined ? time+delay : time-openingAge-flight
   const shell={x,y,radius,style,flight,born,weight:.48+.6*clamp(radius/225),
     launchX:x+(rand()-.5)*radius*.72,launchY:waterline,
@@ -416,7 +422,11 @@ function resize(){
   mobileRendering=Math.min(w,h)<=600 || matchMedia('(pointer: coarse)').matches
   // Keep fine sparks sharp on phones without scaling a desktop canvas to 4K twice.
   ratio=Math.min(devicePixelRatio||1,mobileRendering ? 1.35 : 2,Math.max(1,Math.sqrt(2600000/(w*h))))
-  canvas.width=base.width=Math.round(w*ratio);canvas.height=base.height=Math.round(h*ratio)
+  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
+  const photoRatio=mobileRendering ? Math.min(devicePixelRatio||1,4,Math.sqrt(8000000/(w*h))) : ratio
+  base.width=Math.round(w*photoRatio);base.height=Math.round(h*photoRatio)
+  base.style.display=mobileRendering ? 'block' : 'none'
+  canvas.style.mixBlendMode=mobileRendering ? 'screen' : 'normal'
   trails.width=mobileRendering?canvas.width:1;trails.height=mobileRendering?canvas.height:1
   oldTrails.width=trails.width;oldTrails.height=trails.height
   lastSwap=time
@@ -480,7 +490,9 @@ function drawSea(){
 }
 function paint(){
   ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
-  ctx.drawImage(base,0,0);ctx.scale(ratio,ratio)
+  if(mobileRendering)ctx.clearRect(0,0,canvas.width,canvas.height)
+  else ctx.drawImage(base,0,0)
+  ctx.scale(ratio,ratio)
   ctx.globalCompositeOperation='lighter'
   drawSea()
   for(const shell of shells)reflect(shell)
