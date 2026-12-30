@@ -5,6 +5,7 @@ const waterfront = new Image()
 let w, h, ratio, controlsHeight, lighthouse, waterline, seaBottom, skyline
 let frame = 0, time = 0, last = 0, nextLaunch = 0, cue = 0, manual = 0
 let shells = [], ripples = []
+let mobileRendering = false
 const tau = 2 * Math.PI
 const seaGlows=[makeSeaGlow('#ffd298'),makeSeaGlow('#b7c7ff')]
 function random(seed) {
@@ -190,7 +191,7 @@ function makeStar(shell,rand,dx,dy,z,style,scale,origin){
 }
 function populate(shell,rand){
   const {style,radius}=shell
-  const density=.58+.42*clamp(radius/205)
+  const density=(.58+.42*clamp(radius/205))*(mobileRendering ? .63 : 1)
   // Distribute stars across a sphere, including the ones coming towards
   // the viewer. Jitter the packing and the powder load of each star.
   function sphere(kind,count,spread,scatter,weight){
@@ -208,10 +209,10 @@ function populate(shell,rand){
       const a=tau*(i+rand()*.42)/style.count, speed=.65+rand()*.33
       const dx=Math.cos(a)*speed, dy=Math.sin(a)*speed, z=rand()-.5
       const parent=makeStar(shell,rand,dx,dy,z,style,1.45)
-      for(let j=0;j<6;j++)makeStar(shell,rand,dx+rand()*.08-.04,dy+rand()*.08-.04,z,style,.68)
+      for(let j=0;j<(mobileRendering ? 3 : 6);j++)makeStar(shell,rand,dx+rand()*.08-.04,dy+rand()*.08-.04,z,style,.68)
       const k=Math.floor((.64+rand()*.39)*hz)
       const origin={x:parent.x[k],y:parent.y[k],t:parent.start+k/hz}
-      for(let j=0;j<15;j++){
+      for(let j=0;j<(mobileRendering ? 8 : 15);j++){
         const a=rand()*tau, s=.05+rand()*.12
         makeStar(shell,rand,Math.cos(a)*s,Math.sin(a)*s+.06,0,
           {tip:silver,life:1,tail:.27,gravity:.21,blink:true},.73,origin)
@@ -258,12 +259,12 @@ function drawStar(shell,star,t,step){
   const light=(hot ? 1 : .66)*(.74+.26*Math.cos(phase))
   streak(1,'#ff6821',.27*light,.78)
   streak(.56,hot?'#ffab49':tip.color,.52*light,1)
-  streak(.22,tip.color,.2*blink,3.6)
+  if(!mobileRendering)streak(.22,tip.color,.2*blink,3.6)
   streak(.145,tip.white,(.83-.44*cooling)*flutter*blink,1.08)
   // Eject a scatter of cooling sparks at different velocities along the
   // path. The same speck keeps its identity as it drifts and flickers.
   const sparks=shell.sparks, offset=Math.floor(phase*151)
-  for(let i=first+first%step;i<=last;i+=step){
+  for(let i=Math.ceil(first/step)*step;i<=last;i+=step){
     const k=offset+i
     const delay=age-i/hz
     const heat=1-delay/tail
@@ -322,7 +323,7 @@ function drawShell(shell,step){
   glow(gold.haze,x,y,radius*.68,.52*flash+.3*light)
   glow(gold.haze,x,y,radius*.16,.72*light)
   glow(silver.star,x,y,radius*.49,flash)
-  for(let i=0;i<24;i++){
+  for(let i=0;i<24;i+=mobileRendering ? 2 : 1){
     const a=sparks[i]*tau, distance=r*(.12+.74*sparks[i+20])
     const px=x+Math.cos(a)*distance+.046*radius*t,py=y+Math.sin(a)*distance-.027*radius*t
     const size=radius*(.15+.22*sparks[i+7]+t*.087)
@@ -339,7 +340,7 @@ function reflect(shell){
   const light=.42*Math.exp(-t*6)+.58*clamp(1-t/style.life)**1.4
   if(light<.01)return
   glow(style.tip.haze,x,waterline+depth*.42,radius*.84,.39*light,depth*.75)
-  for(let i=0;i<100;i++){
+  for(let i=0;i<100;i+=mobileRendering ? 2 : 1){
     const v=sparks[i+1], shimmer=Math.sin(time*3+sparks[i+3]*tau)
     const px=x+radius*((sparks[i]+sparks[i+2]-1)*.46+.022*shimmer)
     const length=radius*(.04+.18*sparks[i+4])*(.7+.6*v)
@@ -366,8 +367,9 @@ function resize(){
   if(w===rect.width && h===rect.height && controlsHeight===nextControlsHeight)return
   controlsHeight=nextControlsHeight
   w=rect.width;h=rect.height
+  mobileRendering=Math.min(w,h)<=600 || matchMedia('(pointer: coarse)').matches
   // Keep fine sparks sharp on phones without scaling a desktop canvas to 4K twice.
-  ratio=Math.min(devicePixelRatio||1,2,Math.max(1,Math.sqrt(2600000/(w*h))))
+  ratio=Math.min(devicePixelRatio||1,mobileRendering ? 1.35 : 2,Math.max(1,Math.sqrt(2600000/(w*h))))
   canvas.width=base.width=Math.round(w*ratio);canvas.height=base.height=Math.round(h*ratio)
   paintWaterfront()
   shells=[]
@@ -438,7 +440,8 @@ function paint(){
   ctx.lineCap=ctx.lineJoin='round'
   // On rapid repeat taps thin the shed sparks, preserving each star's motion.
   const active=shells.filter(s=>time>s.born+s.flight&&time<s.born+s.flight+s.style.life).length
-  for(const shell of shells)drawShell(shell,active>3?2:1)
+  const sparkStep=mobileRendering ? (active>2 ? 5 : 3) : (active>3 ? 2 : 1)
+  for(const shell of shells)drawShell(shell,sparkStep)
   ctx.restore()
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
 }
