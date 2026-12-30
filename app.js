@@ -1,4 +1,4 @@
-import {burst} from './scene.js?v=portrait-background'
+import {burst} from './scene.js?v=firelight'
 const $ = id => document.getElementById(id)
 const endpoint='https://spring-festival-wishes-zhou.pages.dev/wishes'
 const prefix='【新春祝福】'
